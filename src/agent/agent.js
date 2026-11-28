@@ -1,5 +1,9 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { HumanMessage, SystemMessage, ToolMessage } from "@langchain/core/messages";
+import {
+  HumanMessage,
+  SystemMessage,
+  ToolMessage
+} from "@langchain/core/messages";
 import { config } from "../config.js";
 import { createXPostTool } from "../tools/xPostTool.js";
 
@@ -20,8 +24,8 @@ const systemMessage = new SystemMessage(
   ].join(" ")
 );
 
-export async function runAgent({ message, getConnection }) {
-  const xPostTool = createXPostTool(getConnection);
+export async function runAgent({ message }) {
+  const xPostTool = createXPostTool();
   const tools = [xPostTool];
   const modelWithTools = model.bindTools(tools);
 
@@ -39,16 +43,18 @@ export async function runAgent({ message, getConnection }) {
     }
 
     for (const toolCall of response.tool_calls) {
-      const tool = tools.find((item) => item.name === toolCall.name);
+      const selectedTool = tools.find(
+        (item) => item.name === toolCall.name
+      );
 
-      if (!tool) {
+      if (!selectedTool) {
         throw new Error(`Unknown tool requested: ${toolCall.name}`);
       }
 
       let toolResult;
 
       try {
-        toolResult = await tool.invoke(toolCall.args);
+        toolResult = await selectedTool.invoke(toolCall.args);
       } catch (error) {
         toolResult = {
           success: false,
