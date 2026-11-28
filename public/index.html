@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X LangChain Post Agent</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 760px;
+      margin: 60px auto;
+      padding: 0 20px;
+      line-height: 1.5;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 12px;
+      box-sizing: border-box;
+      margin: 12px 0;
+    }
+    button, a {
+      display: inline-block;
+      padding: 10px 14px;
+      margin-right: 8px;
+      cursor: pointer;
+    }
+    #status {
+      margin: 16px 0;
+      font-weight: bold;
+    }
+    #result {
+      white-space: pre-wrap;
+      background: #f4f4f4;
+      padding: 14px;
+      margin-top: 20px;
+      min-height: 40px;
+    }
+  </style>
+</head>
+<body>
+  <h1>X LangChain Post Agent</h1>
+  <p>Backend-only X posting using LangChain tool calling. No LangGraph.</p>
+
+  <div id="status">Checking X connection...</div>
+
+  <a href="/auth/x">Connect X</a>
+  <button id="logoutButton">Logout</button>
+
+  <textarea
+    id="message"
+    placeholder="Example: Post this on X: Building my first backend-only AI agent with LangChain."
+  ></textarea>
+
+  <button id="sendButton">Send to Agent</button>
+
+  <div id="result"></div>
+
+  <script>
+    const sessionKey = "x_agent_session_id";
+
+    function headers() {
+      const sessionId = localStorage.getItem(sessionKey);
+
+      return sessionId
+        ? { "Content-Type": "application/json", "x-session-id": sessionId }
+        : { "Content-Type": "application/json" };
+    }
+
+    function saveSessionId() {
+      const sessionId = new URLSearchParams(window.location.search).get("sessionId");
+
+      if (sessionId) {
+        localStorage.setItem(sessionKey, sessionId);
+        window.history.replaceState({}, "", "/");
+      }
+    }
+
+    async function updateStatus() {
+      const response = await fetch("/api/auth/status", {
+        headers: headers()
+      });
+
+      const data = await response.json();
+
+      document.getElementById("status").textContent = data.connected
+        ? "X connected"
+        : "X not connected";
+    }
+
+    document.getElementById("sendButton").addEventListener("click", async () => {
+      const message = document.getElementById("message").value.trim();
+      const resultElement = document.getElementById("result");
+
+      if (!message) {
+        resultElement.textContent = "Enter a message first.";
+        return;
+      }
+
+      resultElement.textContent = "Agent is working...";
+
+      const response = await fetch("/api/agent", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ message })
+      });
+
+      const data = await response.json();
+
+      if (response.headers.get("x-session-id")) {
+        localStorage.setItem(
+          sessionKey,
+          response.headers.get("x-session-id")
+        );
+      }
+
+      resultElement.textContent = data.result || data.error || "No response.";
+      updateStatus();
+    });
+
+    document.getElementById("logoutButton").addEventListener("click", async () => {
+      await fetch("/api/logout", {
+        method: "POST",
+        headers: headers()
+      });
+
+      localStorage.removeItem(sessionKey);
+      updateStatus();
+    });
+
+    saveSessionId();
+    updateStatus();
+  </script>
+</body>
+</html>
