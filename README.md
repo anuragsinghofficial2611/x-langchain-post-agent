@@ -1,56 +1,45 @@
 # X LangChain Post Agent
 
-A simple backend-only X posting agent built with **LangChain**.
+A simple **private, backend-only X posting agent** built with **LangChain**.
+
+This project is intentionally designed for one configured X account. It does not implement user login, application sessions, OAuth onboarding, or a multi-user connection flow.
 
 ## Rules of this project
 
 - LangChain only
 - No LangGraph
 - Backend performs the X API request
-- X access tokens are never sent to the frontend
-- OAuth 2.0 Authorization Code + PKCE
-- X post request uses `Authorization: Bearer <access_token>`
+- The X access token stays on the backend
+- No application sessions
+- No user login
+- No OAuth redirect/callback flow
 - LangChain tool calling is handled with a small manual loop
 
 ## Architecture
 
 ```
-Browser
-   |
-   | GET /auth/x
-   v
+User
+  |
+  | message
+  v
 Express backend
-   |
-   | OAuth 2.0 + PKCE
-   v
-X authorization
-   |
-   | authorization code
-   v
-Express callback
-   |
-   | exchange code
-   v
-X access token
-   |
-   | stored server-side in memory
-   v
-POST /api/agent
-   |
-   v
-LangChain model.bindTools([create_x_post])
-   |
-   | tool call
-   v
+  |
+  v
+LangChain agent
+  |
+  | tool call
+  v
 create_x_post
-   |
-   v
+  |
+  | X_ACCESS_TOKEN
+  v
 POST https://api.x.com/2/tweets
-   |
-   | Authorization: Bearer <access_token>
-   v
+  |
+  v
 X
 ```
+
+The browser is only an optional interface for sending a message to the backend. It never receives the X access token and it never talks directly to the X API.
 
 ## Folder structure
 
@@ -64,7 +53,6 @@ x-langchain-post-agent/
 │   ├── tools/
 │   │   └── xPostTool.js
 │   └── x/
-│       ├── oauth.js
 │       └── xApi.js
 ├── public/
 │   └── index.html
@@ -82,7 +70,7 @@ Requires Node.js 22+.
 npm install
 ```
 
-## 2. Create your environment file
+## 2. Configure environment variables
 
 Copy:
 
@@ -96,63 +84,43 @@ to:
 .env
 ```
 
-Then set your values.
-
-You need a Gemini API key for the LangChain model and an X OAuth 2.0 application.
-
-## 3. Configure X OAuth
-
-In your X developer application, configure the callback/redirect URI to exactly:
-
-```text
-http://localhost:5000/auth/x/callback
-```
-
-The application must allow these scopes:
-
-```text
-tweet.read tweet.write users.read offline.access
-```
-
 Set:
 
-```text
-X_CLIENT_ID=...
-X_CLIENT_SECRET=...
-X_REDIRECT_URI=http://localhost:5000/auth/x/callback
+```env
+GOOGLE_API_KEY=your-gemini-api-key
+X_ACCESS_TOKEN=your-x-api-access-token
 ```
 
-If your X application is configured as a public PKCE client, leave `X_CLIENT_SECRET` empty.
+The X access token is a credential for the X account that this private agent will operate.
 
-## 4. Run
+Keep it only on the backend. Never put it in frontend code, localStorage, or a public repository.
+
+## 3. Run
 
 ```bash
 npm run dev
 ```
 
-Open:
+You can use the browser interface:
 
 ```text
 http://localhost:5000
 ```
 
-## 5. Connect X
+Or call the backend directly:
 
-Click **Connect X**.
+```http
+POST /api/agent
+Content-Type: application/json
 
-The backend:
+{
+  "message": "Post this on X: Hello from my LangChain agent."
+}
+```
 
-1. Generates OAuth state.
-2. Generates a PKCE verifier/challenge.
-3. Redirects to X.
-4. Receives the authorization code.
-5. Exchanges the code for an access token.
-6. Stores the token in server-side memory.
-7. Never sends the access token to the browser.
+## 4. How posting works
 
-## 6. Ask the agent to post
-
-For example:
+Suppose the user sends:
 
 ```text
 Post this on X: Building a backend-only AI agent with LangChain.
@@ -162,33 +130,47 @@ The flow is:
 
 ```
 User message
-    ↓
-Gemini + LangChain tools
-    ↓
-create_x_post tool call
-    ↓
-X API
-    ↓
+    |
+    v
+Gemini + LangChain
+    |
+    | decides to call the tool
+    v
+create_x_post
+    |
+    v
+xApi.js
+    |
+    | Authorization: Bearer X_ACCESS_TOKEN
+    v
+POST https://api.x.com/2/tweets
+    |
+    v
+X
+    |
+    v
 ToolMessage
-    ↓
+    |
+    v
 Gemini
-    ↓
+    |
+    v
 Final response
 ```
 
-There is **no LangGraph** in this project.
+There is no OAuth redirect and no application session in this flow.
 
-## Important limitation
+## 5. X credential
 
-This version intentionally uses an in-memory `Map` for sessions and OAuth state so the architecture stays simple.
+This project expects an X API access token to already be available to the private backend.
 
-That means:
+The code does not automate X website login or attempt to obtain credentials by pretending to be the user.
 
-- restarting the server removes connected X accounts;
-- this is not production persistence;
-- multiple backend instances will not share sessions.
+Once the backend has the appropriate X access token, every post is made programmatically:
 
-For a production version, replace the Maps with Redis/database-backed sessions and encrypted token storage.
+```http
+Authorization: Bearer <X_ACCESS_TOKEN>
+```
 
 ## Security
 
@@ -196,43 +178,31 @@ Never commit:
 
 ```text
 .env
-X_CLIENT_SECRET
+X_ACCESS_TOKEN
 GOOGLE_API_KEY
-X access tokens
 ```
 
 The included `.gitignore` prevents `.env` from being committed.
 
 ## API
 
-### Start OAuth
-
-```http
-GET /auth/x
-```
-
 ### Agent
 
 ```http
 POST /api/agent
 Content-Type: application/json
-x-session-id: <session-id>
 
 {
   "message": "Post this on X: Hello from my LangChain agent."
 }
 ```
 
-### Connection status
+There are no authentication/session endpoints because this is a private single-user application.
 
-```http
-GET /api/auth/status
-x-session-id: <session-id>
-```
+## Important limitation
 
-### Logout
+The configured `X_ACCESS_TOKEN` belongs to the one X account this private agent controls.
 
-```http
-POST /api/logout
-x-session-id: <session-id>
-```
+If this application is later turned into a multi-user/public service, then each user's authorization and token storage would need a proper OAuth and account-management architecture.
+
+There is **no LangGraph** in this project.
