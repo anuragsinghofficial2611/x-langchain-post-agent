@@ -10,7 +10,7 @@
   "dependencies": {
     "@langchain/core": "^1.1.18",
     "@langchain/google-genai": "^2.1.7",
-    "dotenv": "^17.2.3",
+    "dotenv": "^17.4.2",
     "express": "^5.1.0",
     "zod": "^4.1.12"
   }
