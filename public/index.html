@@ -5,79 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>X LangChain Post Agent</title>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      max-width: 760px;
-      margin: 60px auto;
-      padding: 0 20px;
-      line-height: 1.5;
-    }
-    textarea {
-      width: 100%;
-      min-height: 120px;
-      padding: 12px;
-      box-sizing: border-box;
-      margin: 12px 0;
-    }
-    button {
-      display: inline-block;
-      padding: 10px 14px;
-      cursor: pointer;
-    }
-    #result {
-      white-space: pre-wrap;
-      background: #f4f4f4;
-      padding: 14px;
-      margin-top: 20px;
-      min-height: 40px;
-    }
+    body{font-family:Arial,sans-serif;max-width:760px;margin:56px auto;padding:0 20px;line-height:1.5;color:#171717}
+    .panel{border:1px solid #e5e5e5;border-radius:12px;padding:18px;margin:22px 0}
+    button{padding:10px 15px;border:0;border-radius:8px;cursor:pointer;font-weight:600}
+    .primary{background:#111;color:#fff}.secondary{background:#eee;color:#111}
+    textarea{width:100%;min-height:120px;padding:12px;box-sizing:border-box;margin:10px 0;border:1px solid #ddd;border-radius:8px;font:inherit}
+    #result{white-space:pre-wrap;background:#f6f6f6;padding:14px;border-radius:8px;min-height:30px;margin-top:14px}
+    .muted{color:#666}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   </style>
 </head>
 <body>
   <h1>X LangChain Post Agent</h1>
-  <p>
-    Private backend-only X posting agent using LangChain.
-    The X access token stays on the backend.
-  </p>
-
-  <textarea
-    id="message"
-    placeholder="Example: Post this on X: Building my first backend-only AI agent with LangChain."
-  ></textarea>
-
-  <button id="sendButton">Send to Agent</button>
-
-  <div id="result"></div>
-
+  <p class="muted">Connect your X account once. OAuth credentials remain on the backend.</p>
+  <section class="panel">
+    <h2>X account</h2><p id="account">Checking connection…</p>
+    <div class="row"><button class="primary" id="connect">Connect X</button><button class="secondary" id="disconnect" hidden>Disconnect</button></div>
+  </section>
+  <section class="panel">
+    <h2>Ask the agent</h2><p class="muted">Ask for a draft, or explicitly tell the agent to publish.</p>
+    <textarea id="message" placeholder="Example: Post this on X: Building my first backend-only AI agent with LangChain."></textarea>
+    <button class="primary" id="send">Send to agent</button><div id="result" role="status" aria-live="polite"></div>
+  </section>
   <script>
-    document.getElementById("sendButton").addEventListener("click", async () => {
-      const message = document.getElementById("message").value.trim();
-      const resultElement = document.getElementById("result");
-
-      if (!message) {
-        resultElement.textContent = "Enter a message first.";
-        return;
-      }
-
-      resultElement.textContent = "Agent is working...";
-
-      try {
-        const response = await fetch("/api/agent", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({ message })
-        });
-
-        const data = await response.json();
-
-        resultElement.textContent =
-          data.result || data.error || "No response.";
-      } catch (error) {
-        resultElement.textContent = error.message;
-      }
+    const account=document.getElementById("account"),connect=document.getElementById("connect"),disconnect=document.getElementById("disconnect"),result=document.getElementById("result");
+    async function refreshStatus(){
+      try{const r=await fetch("/api/x/status");const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not check connection.");
+        account.textContent=d.connected?"Connected as @"+(d.account?.username||d.account?.name||"X user"):"Not connected";
+        connect.hidden=!!d.connected;disconnect.hidden=!d.connected;
+      }catch(e){account.textContent=e.message;}
+    }
+    connect.addEventListener("click",()=>{window.location.href="/auth/x/start";});
+    disconnect.addEventListener("click",async()=>{disconnect.disabled=true;try{const r=await fetch("/api/x/disconnect",{method:"POST"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Disconnect failed.");await refreshStatus();result.textContent="X account disconnected from this application.";}catch(e){result.textContent=e.message;}finally{disconnect.disabled=false;}});
+    document.getElementById("send").addEventListener("click",async()=>{
+      const message=document.getElementById("message").value.trim(),button=document.getElementById("send");
+      if(!message){result.textContent="Enter a message first.";return;}button.disabled=true;result.textContent="Agent is working…";
+      try{const r=await fetch("/api/agent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Agent request failed.");result.textContent=typeof d.result==="string"?d.result:JSON.stringify(d.result,null,2);}
+      catch(e){result.textContent=e.message;}finally{button.disabled=false;}
     });
+    const params=new URLSearchParams(location.search);
+    if(params.has("x_connected"))result.textContent="X account connected successfully.";
+    if(params.has("x_error"))result.textContent="X connection failed: "+params.get("x_error");
+    if(params.has("x_connected")||params.has("x_error"))history.replaceState({},"","/");
+    refreshStatus();
   </script>
 </body>
 </html>
