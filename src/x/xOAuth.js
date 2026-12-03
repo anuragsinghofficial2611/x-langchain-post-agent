@@ -36,7 +36,7 @@ export function createAuthorizationUrl() {
 
 async function tokenRequest(params) {
   const headers = { "Content-Type": "application/x-www-form-urlencoded" };
-  const body = new URLSearchParams(params);
+  const body = new URLSearchParams({ ...params, ...(config.x.clientSecret ? {} : { client_id: config.x.clientId }) });
   if (config.x.clientSecret) {
     headers.Authorization = "Basic " + Buffer.from(config.x.clientId + ":" + config.x.clientSecret).toString("base64");
   }
